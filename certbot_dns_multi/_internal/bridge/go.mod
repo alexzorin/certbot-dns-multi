@@ -2,7 +2,7 @@ module github.com/alexzorin/certbot-dns-multi/certbot_dns_multi/_internal/bridge
 
 go 1.26.0
 
-require github.com/go-acme/lego/v5 v5.7.0
+require github.com/go-acme/lego/v5 v5.8.0
 
 require (
 	cloud.google.com/go/auth v0.24.1-0.20261001053825-dbc26066f70a // indirect

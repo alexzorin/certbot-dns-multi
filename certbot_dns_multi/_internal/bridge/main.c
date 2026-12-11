@@ -2,7 +2,7 @@
 
 PyObject *lego_bridge_cmd(PyObject *, PyObject *);
 
-int PyArg_ParseTuple_U(PyObject *args, PyObject **obj)
+int lego_bridge_parse_unicode_arg(PyObject *args, PyObject **obj)
 {
     return PyArg_ParseTuple(args, "U", obj);
 }

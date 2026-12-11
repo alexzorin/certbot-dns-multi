@@ -2,7 +2,7 @@ package main
 
 // #include <stdlib.h>
 // #include <Python.h>
-// int PyArg_ParseTuple_U(PyObject*, PyObject**);
+// int lego_bridge_parse_unicode_arg(PyObject*, PyObject**);
 import "C"
 
 import (
@@ -44,7 +44,7 @@ type response struct {
 //export lego_bridge_cmd
 func lego_bridge_cmd(self *C.PyObject, args *C.PyObject) *C.PyObject {
 	var obj *C.PyObject
-	if C.PyArg_ParseTuple_U(args, &obj) == 0 {
+	if C.lego_bridge_parse_unicode_arg(args, &obj) == 0 {
 		return nil
 	}
 	bytes := C.PyUnicode_AsUTF8String(obj)

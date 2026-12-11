@@ -27,13 +27,6 @@ def main() -> None:
         type=str,
         help="Go compiler version (default: %(default)s)",
     )
-    parser.add_argument(
-        "--python-versions",
-        default=["cp311-cp311", "cp312-cp312", "cp313-cp313", "cp314-cp314"],
-        type=str,
-        nargs="+",
-        help="Which Python versions to generate wheels from (default %(default)s)",
-    )
     args = parser.parse_args()
 
     project_dir = pathlib.Path(__file__).parent.parent
@@ -52,8 +45,6 @@ def main() -> None:
             "--platform",
             f"linux/{args.arch}",
             "--rm",
-            "-e",
-            f"PY_VERS={' '.join(args.python_versions)}",
             "-e",
             f"GO_VER={args.go_version}",
             "-e",

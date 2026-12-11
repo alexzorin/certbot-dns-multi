@@ -1,15 +1,21 @@
 name: Bump lego and release
 
 on:
+  schedule:
+    - cron: '17 3 * * *' # Daily at 03:17 UTC
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. 4.14.0). Leave empty to auto-increment patch from latest tag."
+        description: "Release tag (e.g. 5.10.1). Leave empty to use the new lego version."
         required: false
         type: string
 
+concurrency:
+  group: bump-lego
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   bump-and-release:
@@ -18,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.ref }}
           fetch-depth: 0
           token: ${{ secrets.RELEASE_PAT }}
 
@@ -27,46 +34,60 @@ jobs:
           go-version: "1.26"
           cache: false
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-
       - name: Update lego
         id: update
         working-directory: certbot_dns_multi/_internal/bridge
         run: |
-          go get github.com/go-acme/lego/v5@latest
+          module=github.com/go-acme/lego/v5
+          current=$(go list -m -f '{{.Version}}' "$module")
+          version=$(go list -m -f '{{.Version}}' "$module@upgrade")
+          if [ "$version" = "$current" ]; then
+            echo "lego is already up to date ($current)."
+            exit 0
+          fi
+
+          go get "$module@$version"
           go mod tidy
-          LEGO_VERSION=$(go list -m github.com/go-acme/lego/v5 | awk '{print $2}')
-          echo "lego_version=$LEGO_VERSION" >> "$GITHUB_OUTPUT"
+          echo "lego_version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Determine release tag
         id: tag
+        if: steps.update.outputs.lego_version != ''
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+          LEGO_VERSION: ${{ steps.update.outputs.lego_version }}
         run: |
-          if [ -n "${{ inputs.tag }}" ]; then
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            LEGO_VERSION="${{ steps.update.outputs.lego_version }}"
-            echo "tag=${LEGO_VERSION#v}" >> "$GITHUB_OUTPUT"
+          tag="${REQUESTED_TAG:-${LEGO_VERSION#v}}"
+          git check-ref-format "refs/tags/$tag"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "::error::Release tag $tag already exists."
+            exit 1
           fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        if: steps.update.outputs.lego_version != ''
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
 
       - name: Build check
+        if: steps.update.outputs.lego_version != ''
         working-directory: certbot_dns_multi/_internal/bridge
         run: |
           CGO_CFLAGS="$(python3-config --cflags)" \
           CGO_LDFLAGS="$(python3-config --embed --ldflags)" \
           go build ./...
 
-      - name: Commit and tag
+      - name: Commit, tag and push
+        if: steps.update.outputs.lego_version != ''
+        env:
+          LEGO_VERSION: ${{ steps.update.outputs.lego_version }}
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add certbot_dns_multi/_internal/bridge/go.mod certbot_dns_multi/_internal/bridge/go.sum
-          git commit -m "Bump lego to ${{ steps.update.outputs.lego_version }}"
-          git tag "${{ steps.tag.outputs.tag }}"
-
-      - name: Push
-        run: |
-          git push
-          git push --tags
+          git commit -m "Bump lego to $LEGO_VERSION"
+          git tag -- "$RELEASE_TAG"
+          git push --atomic origin "HEAD:$GITHUB_REF" "refs/tags/$RELEASE_TAG"

@@ -1,14 +1,14 @@
 #include <Python.h>
 
-PyObject *lego_bridge_cmd(PyObject *);
+PyObject *lego_bridge_cmd(PyObject *, PyObject *);
 
-int PyArg_ParseTuple_U(PyObject *args, PyObject **obj)
+int lego_bridge_parse_unicode_arg(PyObject *args, PyObject **obj)
 {
     return PyArg_ParseTuple(args, "U", obj);
 }
 
 static struct PyMethodDef methods[] = {
-    {"cmd", (PyCFunction)lego_bridge_cmd, METH_VARARGS},
+    {"cmd", lego_bridge_cmd, METH_VARARGS},
     {NULL, NULL}};
 
 static struct PyModuleDef module = {

@@ -65,32 +65,61 @@ jobs:
           if-no-files-found: error
           compression-level: 0
   wheels:
-    name: Build wheel (${{ matrix.arch }}, ${{ matrix.python_tag }})
+    name: Build ABI3 wheel (${{ matrix.arch }})
     needs: validate-release-mode
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     strategy:
       fail-fast: true
       matrix:
         arch: ["amd64", "arm64"]
-        python_tag: ["cp311-cp311", "cp312-cp312", "cp313-cp313", "cp314-cp314"]
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Build wheel
         run: |
-          python3 ./.github/build-manylinux.py --arch "${{ matrix.arch }}" --python-versions "${{ matrix.python_tag }}"
+          python3 ./.github/build-manylinux.py --arch "${{ matrix.arch }}"
       - name: Upload wheel
         uses: actions/upload-artifact@v6
         with:
-          name: certbot-dns-multi-wheel-${{ matrix.arch }}-${{ matrix.python_tag }}
-          path: dist/*.whl
+          name: certbot-dns-multi-wheel-${{ matrix.arch }}
+          path: dist/*-cp311-abi3-manylinux*.whl
           if-no-files-found: error
           compression-level: 0
+
+  wheel-smoke:
+    name: Smoke test ABI3 wheel (${{ matrix.arch }}, Python ${{ matrix.python }})
+    needs: wheels
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ["amd64", "arm64"]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: certbot-dns-multi-wheel-${{ matrix.arch }}
+          path: ${{ runner.temp }}/wheel
+      - name: Install wheel and exercise the bridge
+        run: |
+          python -m pip install --no-deps "$RUNNER_TEMP"/wheel/*-cp311-abi3-manylinux*.whl
+          python - <<'PY'
+          import json
+          import lego_bridge
+
+          assert lego_bridge.__file__.endswith(".abi3.so"), lego_bridge.__file__
+          response = json.loads(lego_bridge.cmd('{"action": "cleanup"}'))
+          assert response == {"success": False, "error": "no provider selected, configure first"}, response
+          PY
+
   python-release:
     name: Publish Python package
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
-    needs: [sdist, wheels]
+    needs: [sdist, wheel-smoke]
     runs-on: ubuntu-latest
     permissions:
       id-token: write

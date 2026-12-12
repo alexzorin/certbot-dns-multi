@@ -133,3 +133,4 @@ jobs:
       ref: ${{ github.ref }}
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
       channels: latest/edge,latest/stable
+      use_release_wheel: true

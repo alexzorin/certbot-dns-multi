@@ -31,6 +31,10 @@ on:
         required: false
         type: string
         default: latest/edge,latest/stable
+      use_release_wheel:
+        description: "Install the wheel built by the calling workflow"
+        type: boolean
+        default: false
     secrets:
       SNAPCRAFT_STORE_CREDENTIALS:
         required: false
@@ -68,6 +72,12 @@ jobs:
         if: inputs.dry_run != true
         run: |
           git describe --exact-match --tags HEAD
+      - name: Download wheel for ${{ matrix.arch }}
+        if: inputs.use_release_wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: certbot-dns-multi-wheel-${{ matrix.arch }}
+          path: dist/snap-wheel
       - name: Install Snapcraft
         run: |
           sudo snap install snapcraft --classic

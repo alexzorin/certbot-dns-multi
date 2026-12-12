@@ -16,6 +16,10 @@ parts:
   install-go:
     plugin: nil
     override-pull: |
+      if [ -d "$CRAFT_PROJECT_DIR/dist/snap-wheel" ]; then
+        echo "Using the release wheel. Skipping Go installation."
+        exit 0
+      fi
       apt-get update
       apt-get -y install software-properties-common
       add-apt-repository -y ppa:longsleep/golang-backports
@@ -27,6 +31,23 @@ parts:
     override-pull: |
         craftctl default
         craftctl set version=`git describe --tags`
+    override-build: |
+      wheel_dir="$CRAFT_PROJECT_DIR/dist/snap-wheel"
+      if [ ! -d "$wheel_dir" ]; then
+        craftctl default
+        exit 0
+      fi
+
+      set -- "$wheel_dir"/certbot_dns_multi-*.whl
+      if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+        echo "Expected exactly one certbot-dns-multi wheel in $wheel_dir." >&2
+        exit 1
+      fi
+
+      python3 -m venv "$CRAFT_PART_INSTALL"
+      "$CRAFT_PART_INSTALL/bin/python3" -m pip install packaging
+      # The Certbot snap provides the wheel's other Python dependencies.
+      "$CRAFT_PART_INSTALL/bin/python3" -m pip install --no-deps "$1"
     build-environment:
       - SNAP_BUILD: "True"
     build-packages:

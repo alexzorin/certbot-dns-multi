@@ -119,6 +119,7 @@ jobs:
     secrets: inherit
     with:
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      use_release_wheel: true
 
   snaps:
     name: Build and publish snaps
